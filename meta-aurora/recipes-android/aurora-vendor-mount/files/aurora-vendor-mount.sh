@@ -56,6 +56,39 @@ mount_if_unmounted /dev/mapper/system_b       /android/system
 mount_if_unmounted /dev/mapper/vendor_b       /android/vendor
 mount_if_unmounted /dev/mapper/vendor_dlkm_b  /android/vendor_dlkm
 
+# The stock qcacld configuration leaves firmware roaming on, because Android owns that policy.
+# At the weak signal typical on a wrist the firmware keeps scanning and rebuilding the BSS peer
+# without finding a better AP: radio power spent while the AP sleeps, and an association that
+# drops and rejoins. g_enable_packet_filter_bitmap applies only while the host is suspended:
+# bit0 IPv6 multicast, bit1 IPv4 multicast, bit2 IPv4 broadcast. The stock 4 let every mDNS,
+# SSDP and IPv6 multicast packet on the LAN wake the AP. ARP and IPv6 neighbour solicitation are
+# answered by the firmware (hostArpOffload, hostNSOffload), so unicast still wakes the watch.
+#
+# The vendor partition stays read-only: a volatile copy is bound over the one file, here, before
+# wlan.ko reads it (systemd-modules-load inserts it after /android/vendor is mounted, and the
+# driver reads the file only once the modem's WLAN firmware is up).
+WLAN_CFG=/android/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini
+WLAN_CFG_RUNTIME=/run/aurora-wlan/WCNSS_qcom_cfg.ini
+# set_wlan_cfg KEY VALUE: one KEY=VALUE line in the runtime copy, before its END marker.
+set_wlan_cfg() {
+    sed -i "/^$1=/d" "$WLAN_CFG_RUNTIME"
+    if grep -q '^END$' "$WLAN_CFG_RUNTIME"; then
+        sed -i "/^END\$/i $1=$2" "$WLAN_CFG_RUNTIME"
+    else
+        echo "$1=$2" >> "$WLAN_CFG_RUNTIME"
+    fi
+}
+if [ -f "$WLAN_CFG" ] && ! mountpoint -q "$WLAN_CFG"; then
+    mkdir -p /run/aurora-wlan
+    cp "$WLAN_CFG" "$WLAN_CFG_RUNTIME"
+    set_wlan_cfg FastRoamEnabled 0
+    set_wlan_cfg gRoamOffloadEnabled 0
+    set_wlan_cfg gDisablePacketFilter 0
+    set_wlan_cfg g_enable_packet_filter_bitmap 7
+    mount --bind "$WLAN_CFG_RUNTIME" "$WLAN_CFG"
+    echo "aurora-vendor-mount: WLAN roaming off, multicast and broadcast dropped in suspend"
+fi
+
 # system_dlkm_b -- mounted at /system_dlkm in the container. Single segment.
 dm_create_if_missing system_dlkm_b "0 680 linear $SUPER 5012136"
 
