@@ -64,30 +64,36 @@ mount_if_unmounted /dev/mapper/vendor_dlkm_b  /android/vendor_dlkm
 # SSDP and IPv6 multicast packet on the LAN wake the AP. ARP and IPv6 neighbour solicitation are
 # answered by the firmware (hostArpOffload, hostNSOffload), so unicast still wakes the watch.
 #
-# The vendor partition stays read-only: a volatile copy is bound over the one file, here, before
-# wlan.ko reads it (systemd-modules-load inserts it after /android/vendor is mounted, and the
-# driver reads the file only once the modem's WLAN firmware is up).
+# The vendor partition stays read-only: a volatile copy is bound over the one file before the
+# driver reads it, which it does once this script has started the modem's WLAN firmware below.
+# A failure here costs only this setting, never the modem start that follows.
 WLAN_CFG=/android/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini
 WLAN_CFG_RUNTIME=/run/aurora-wlan/WCNSS_qcom_cfg.ini
-# set_wlan_cfg KEY VALUE: one KEY=VALUE line in the runtime copy, before its END marker.
+
+# set_wlan_cfg KEY VALUE: one KEY=VALUE line in the runtime copy, before its END marker. Lines
+# may carry CR and spaces around '=': the parser stops at END, so a key after it is never read.
 set_wlan_cfg() {
-    sed -i "/^$1=/d" "$WLAN_CFG_RUNTIME"
-    if grep -q '^END$' "$WLAN_CFG_RUNTIME"; then
-        sed -i "/^END\$/i $1=$2" "$WLAN_CFG_RUNTIME"
+    sed -i "/^$1[[:space:]]*=/d" "$WLAN_CFG_RUNTIME" || return 1
+    if grep -q '^END[[:space:]]*$' "$WLAN_CFG_RUNTIME"; then
+        sed -i "/^END[[:space:]]*\$/i $1=$2" "$WLAN_CFG_RUNTIME"
     else
         echo "$1=$2" >> "$WLAN_CFG_RUNTIME"
     fi
 }
-if [ -f "$WLAN_CFG" ] && ! mountpoint -q "$WLAN_CFG"; then
-    mkdir -p /run/aurora-wlan
-    cp "$WLAN_CFG" "$WLAN_CFG_RUNTIME"
-    set_wlan_cfg FastRoamEnabled 0
-    set_wlan_cfg gRoamOffloadEnabled 0
-    set_wlan_cfg gDisablePacketFilter 0
-    set_wlan_cfg g_enable_packet_filter_bitmap 7
-    mount --bind "$WLAN_CFG_RUNTIME" "$WLAN_CFG"
-    echo "aurora-vendor-mount: WLAN roaming off, multicast and broadcast dropped in suspend"
-fi
+
+quiet_wlan() {
+    [ -f "$WLAN_CFG" ] || return 0
+    grep -q " $WLAN_CFG " /proc/self/mountinfo && return 0
+    mkdir -p /run/aurora-wlan &&
+        cp "$WLAN_CFG" "$WLAN_CFG_RUNTIME" &&
+        set_wlan_cfg FastRoamEnabled 0 &&
+        set_wlan_cfg gRoamOffloadEnabled 0 &&
+        set_wlan_cfg gDisablePacketFilter 0 &&
+        set_wlan_cfg g_enable_packet_filter_bitmap 7 &&
+        mount --bind "$WLAN_CFG_RUNTIME" "$WLAN_CFG" &&
+        echo "aurora-vendor-mount: WLAN roaming off, multicast and broadcast dropped in suspend"
+}
+quiet_wlan || echo "aurora-vendor-mount: WLAN overlay skipped; WLAN keeps the stock config"
 
 # system_dlkm_b -- mounted at /system_dlkm in the container. Single segment.
 dm_create_if_missing system_dlkm_b "0 680 linear $SUPER 5012136"
