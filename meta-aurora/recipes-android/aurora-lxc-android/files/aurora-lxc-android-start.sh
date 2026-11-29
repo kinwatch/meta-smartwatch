@@ -122,6 +122,13 @@ for src in /android/vendor /android/vendor_dlkm; do
         mount --bind "$VBP_OVERLAY" "$dst/build.prop"
         echo "aurora-lxc-android: overlaid vendor/build.prop (disable_ubwc=1)"
     fi
+    # The bind above is not recursive, so it leaves out the WLAN config aurora-vendor-mount bound
+    # over /android/vendor; the container's ueventd loads that file for the driver from here.
+    wlan_cfg=firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini
+    if [ "$name" = "vendor" ] && grep -q " $src/$wlan_cfg " /proc/self/mountinfo && [ -f "$dst/$wlan_cfg" ]; then
+        mount --bind "$src/$wlan_cfg" "$dst/$wlan_cfg" &&
+            echo "aurora-lxc-android: overlaid vendor/$wlan_cfg"
+    fi
 done
 
 # Mask vendor init's USB scripts. AsteroidOS owns the USB gadget end-to-end
