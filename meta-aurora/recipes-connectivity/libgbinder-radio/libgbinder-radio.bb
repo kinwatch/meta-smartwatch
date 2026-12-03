@@ -9,18 +9,14 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=11fd710e50bd899453f380488715f133"
 
 SRC_URI = "git://github.com/mer-hybris/libgbinder-radio.git;branch=master;protocol=https"
 SRCREV = "4937906a3d5574333f285dd073a08ece028e9de1"
-PV = "+git${SRCPV}"
+PV = "1.6.7+git${SRCPV}"
 S = "${WORKDIR}/git"
 
 DEPENDS = "glib-2.0 libglibutil libgbinder"
 
 inherit pkgconfig
 
-# Upstream Makefile hard-assigns `CC = $(CROSS_COMPILE)gcc` (unlike libgbinder's
-# `CC ?=`), so it ignores OE's cross compiler and builds with native gcc -> the
-# target glib headers (32-bit, gsize=4) vs native pointers (8) trip a
-# g_once_init_enter static assert. Pass CC/LD as make command-line vars, which
-# override the Makefile's `=` assignment.
+# Pass CC/LD on the make command line so the build uses OE's cross compiler.
 EXTRA_OEMAKE = "KEEP_SYMBOLS=1 CC='${CC}' LD='${CC}'"
 PARALLEL_MAKE = ""
 
