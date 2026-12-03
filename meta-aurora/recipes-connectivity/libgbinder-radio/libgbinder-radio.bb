@@ -8,7 +8,7 @@ LICENSE = "BSD-3-Clause"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=11fd710e50bd899453f380488715f133"
 
 SRC_URI = "git://github.com/mer-hybris/libgbinder-radio.git;branch=master;protocol=https"
-SRCREV = "1.6.3"
+SRCREV = "4937906a3d5574333f285dd073a08ece028e9de1"
 PV = "+git${SRCPV}"
 S = "${WORKDIR}/git"
 
